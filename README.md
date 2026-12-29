@@ -60,9 +60,17 @@ Depending on the update mode, it may prompt you to reboot or switch to the new s
     --version: Display the version of the firmware update tool.
     -i, --info: Display information about the available drives.
     -m, --manual: Disable version and dependency checks.
+    --nvme-cli-binary PATH: Use a custom nvme-cli executable for all NVMe commands.
     --ignore_ssl_errors: Disable SSL check.
     -v, --verbose: Set the log level to INFO.
     -vv, --very-verbose: Set the log level to DEBUG.
+
+### --nvme-cli-binary PATH
+Use a trusted executable, since the updater runs some commands with `sudo`.
+
+```bash
+wd_fw_update --nvme-cli-binary "$HOME/Downloads/nvme-cli-v3.3-x86_64" --info
+```
 
 ### -i, --info
 The `-i` flag will display about the available drives.
