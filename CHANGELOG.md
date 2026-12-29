@@ -1,4 +1,9 @@
 # Changelog
+## Version 2.4.0
+- Use `--nvme-cli-binary PATH` to run a different version of nvme-cli without replacing the system copy (#24).
+
+**Full Changelog**: [v2.3.1...v2.4.0](https://github.com/not-a-feature/wd_fw_update/compare/v2.3.1...v2.4.0)
+
 ## Version 2.3.1
 - Use controller devices for firmware commands and report firmware-log errors clearly (#16).
 - Fix automatic firmware version checks for alphanumeric revisions such as SN7100 H/M firmware (#21).
