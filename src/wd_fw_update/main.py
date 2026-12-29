@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
 from shutil import which
 from tempfile import NamedTemporaryFile
@@ -23,6 +24,7 @@ __copyright__ = "Jules Kreuer"
 __license__ = "GPL-3.0-or-later"
 
 _logger = logging.getLogger(__name__)
+_nvme_cli_binary = ContextVar("nvme_cli_binary", default=None)
 
 # Switch to new SanDisk / Western Digital firmware download domain
 BASE_WD_DOMAIN = "https://sddashboarddownloads.sandisk.com/wdDashboard"
@@ -47,6 +49,14 @@ class Drive:
     firmware_url: str = ""
     activation_mode: int = -1
     tmp_fw_file_name: str = ""
+
+
+def executable_path(path: str) -> str:
+    """Validate the path and keep sudo from resolving it via its own PATH."""
+    path = os.path.abspath(os.path.expanduser(path))
+    if which(path) is None:
+        raise argparse.ArgumentTypeError(f"not an executable file: {path}")
+    return path
 
 
 def parse_args(args):
@@ -78,6 +88,13 @@ def parse_args(args):
         "--manual",
         action="store_true",
         help="Disable version and dependency checks.",
+    )
+
+    parser.add_argument(
+        "--nvme-cli-binary",
+        metavar="PATH",
+        type=executable_path,
+        help="Use this nvme-cli executable for all NVMe commands, including those run with sudo.",
     )
 
     parser.add_argument(
@@ -130,8 +147,12 @@ def setup_logging(loglevel: int) -> None:
 
 
 def get_nvme_path() -> Optional[str]:
-    """Find nvme on PATH or in standard Linux administration directories."""
-    return which("nvme") or which("nvme", path=os.pathsep.join(("/usr/sbin", "/sbin")))
+    """Prefer the explicit binary, then search PATH and Linux administration directories."""
+    return (
+        _nvme_cli_binary.get()
+        or which("nvme")
+        or which("nvme", path=os.pathsep.join(("/usr/sbin", "/sbin")))
+    )
 
 
 def check_missing_dependencies() -> bool:
@@ -702,16 +723,20 @@ def main(args):
     setup_logging(args.loglevel)
     _logger.debug(args)
 
-    if args.info:
-        devices = get_devices()
-        for d in devices:
-            drive = Drive()
-            drive.device = d
-            print_info(drive=drive)
+    token = _nvme_cli_binary.set(args.nvme_cli_binary)
+    try:
+        if args.info:
+            devices = get_devices()
+            for d in devices:
+                drive = Drive()
+                drive.device = d
+                print_info(drive=drive)
 
-        exit()
+            exit()
 
-    wd_fw_update(args.manual, args.ignore_ssl_errors)
+        wd_fw_update(args.manual, args.ignore_ssl_errors)
+    finally:
+        _nvme_cli_binary.reset(token)
 
     _logger.info("[END of script]")
 

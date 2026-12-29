@@ -1,12 +1,37 @@
+import io
 import os
 import subprocess
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import Mock, patch
 
 from wd_fw_update import main
 
 
 class DependencyTests(unittest.TestCase):
+    def test_custom_binary_overrides_discovery_for_one_invocation(self):
+        binary = os.path.abspath("custom nvme")
+        executables = {binary: binary, "sudo": "/usr/bin/sudo"}
+        for args in (["--info"], []):
+            with (
+                self.subTest(args=args),
+                patch.object(main, "which", side_effect=lambda name, **kw: executables.get(name)),
+                patch.object(main.subprocess, "run", side_effect=SystemExit(0)) as run,
+                redirect_stdout(io.StringIO()),
+            ):
+                with self.assertRaises(SystemExit):
+                    main.main(["--nvme-cli-binary", "custom nvme", *args])
+                self.assertEqual(run.call_args.args[0], [binary, "list"])
+                self.assertIsNone(main.get_nvme_path())
+
+    def test_invalid_custom_binary_stops_before_device_discovery(self):
+        with patch.object(main.subprocess, "run") as run, redirect_stderr(io.StringIO()) as error:
+            with self.assertRaises(SystemExit) as result:
+                main.main(["--info", "--nvme-cli-binary", os.devnull])
+        self.assertEqual(result.exception.code, 2)
+        self.assertIn("--nvme-cli-binary", error.getvalue())
+        run.assert_not_called()
+
     def test_nvme_on_path_takes_precedence(self):
         with patch.object(main, "which", return_value="/custom/bin/nvme") as which:
             self.assertEqual(main.get_nvme_path(), "/custom/bin/nvme")
